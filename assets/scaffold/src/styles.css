@@ -436,3 +436,68 @@ td.wrap { white-space: normal; min-width: 220px; }
 .countdown.past .n { color: var(--green); }
 .cycleLink { color: var(--ink); text-decoration: none; border-bottom: 1px dotted var(--line-strong); }
 .cycleLink:hover { color: var(--blue); }
+
+/* ---------------------------------------------------------- race day */
+:root { --map-tiles: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --map-tiles: none; } }
+:root[data-theme="light"] { --map-tiles: none; }
+
+.raceHero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
+.raceHero .stats { margin: 0; }
+.raceTime { margin: 2px 0; font-size: clamp(44px, 9vw, 68px); font-weight: 700; line-height: 1; color: var(--orange); font-variant-numeric: tabular-nums; }
+
+.raceMap { height: 440px; margin-top: 12px; border-radius: 10px; overflow: hidden; background: var(--sunken); z-index: 0; }
+.raceMap .leaflet-tile-pane { filter: var(--map-tiles); }
+.raceMap .leaflet-tile { outline: 1px solid transparent; } /* no hairline seams between filtered tiles */
+.raceMap .leaflet-control-attribution { background: var(--card); color: var(--muted); font-size: 10px; }
+.raceMap .leaflet-control-attribution a { color: var(--blue); }
+.raceMap .leaflet-bar a { background: var(--card); color: var(--ink); border-color: var(--line); }
+
+/* Leaflet positions the icon's top-left at the point; the transforms center each kind of pin. */
+.raceKm, .raceStop, .raceEnd, .raceMap .raceFlag { width: auto !important; height: auto !important; background: none; border: 0; }
+.raceKm { width: 20px !important; height: 20px !important; margin: -10px 0 0 -10px !important; display: grid; place-items: center;
+  border-radius: 50%; background: var(--card); color: var(--ink); border: 1px solid var(--line-strong); font: 600 10px/1 ui-sans-serif, sans-serif; }
+.raceStop { margin: 12px 0 0 -9px !important; font-size: 13px; line-height: 1; }
+.raceStop.medical { color: var(--red-ink); font-weight: 700; }
+.raceEnd { margin: 10px 0 0 -18px !important; white-space: nowrap; padding: 3px 8px; border-radius: 99px; background: var(--ink); color: var(--bg); font: 700 11px/1.2 ui-sans-serif, sans-serif; }
+.raceEnd.start { margin-left: -56px !important; }
+.raceFlag { display: inline-grid; place-items: center; min-width: 24px; height: 20px; padding: 0 5px; border-radius: 6px; font: 700 11px/1 ui-sans-serif, sans-serif; color: var(--on-accent); }
+.raceFlag.up { background: var(--orange); }
+.raceFlag.down { background: var(--green); }
+.raceMap .raceFlag { min-width: 24px !important; height: 20px !important; margin: -34px 0 0 -12px !important; background: var(--orange); padding: 0 5px; }
+.raceMap .raceFlag.down { background: var(--green); margin-top: 12px !important; } /* below the line, clear of the climb flags */
+
+.raceLegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
+.raceLegend li { display: flex; align-items: center; gap: 6px; }
+.raceLegend i { width: 16px; height: 4px; border-radius: 2px; }
+.raceLegend i.dashed { background: repeating-linear-gradient(90deg, var(--axis) 0 5px, transparent 5px 9px); }
+
+.raceFeatures { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 16px; }
+.raceFeatures article { display: flex; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunken); }
+.raceFeatures article:hover { border-color: var(--line-strong); }
+.raceFeatures .raceFlag { flex-shrink: 0; }
+.raceFeatures h3, .raceSplits h3 { margin: 0; font-size: 14px; }
+.raceFeatures p, .raceSplits p { margin: 2px 0 0; color: var(--soft-ink); font-size: 13px; }
+.raceFeatures p.raceNums, .raceNums { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.raceSplits { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.raceSplits article { flex: 1 1 200px; padding: 14px; border-radius: 10px; background: var(--sunken); border-top: 3px solid var(--blue); }
+.raceSplits article:last-child { border-top-color: var(--orange); }
+.raceSplits p.racePace { margin: 6px 0; color: var(--ink); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.raceBand td:last-child { color: var(--muted); }
+.raceSchedule, .raceWeek { margin: 12px 0 0; padding: 0; list-style: none; }
+.raceSchedule li, .raceWeek li { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.raceSchedule time { flex: 0 0 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.raceSchedule li:last-child { color: var(--orange-ink); font-weight: 600; }
+.raceWeek time { flex: 0 0 110px; color: var(--muted); }
+.raceWeek li.done { color: var(--muted); text-decoration: line-through; }
+.card .raceSubhead { margin-top: 20px; }
+.raceWatch { margin: 12px 0 0; padding: 14px; border-radius: 10px; background: var(--sunken); color: var(--soft-ink); font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.raceOpen { margin-top: 12px; background: transparent; color: var(--blue); border: 1px solid var(--line-strong); padding: 7px 14px; border-radius: 99px; font: inherit; font-size: 13px; cursor: pointer; }
+@media (max-width: 620px) {
+  .raceMap { height: 360px; }
+  .raceKm.odd { display: none !important; }
+  .raceMap .raceFlag { min-width: 20px !important; height: 16px !important; font-size: 10px; padding: 0 3px; margin: -28px 0 0 -10px !important; }
+  .raceMap .raceFlag.down { margin: 8px 0 0 6px !important; }
+}

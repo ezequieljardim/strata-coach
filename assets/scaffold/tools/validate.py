@@ -7,10 +7,10 @@
 compiled fine and blanked the whole app on 09-14/09/2026. This catches that class of error
 before a push, including in plans and configs written by an agent.
 """
-import argparse, os, re, sys
+import argparse, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from athlete import SCHEMA, Athlete, ROOT, cycle_ids, load, load_cycle, load_plan, slugs
+from athlete import SCHEMA, Athlete, ROOT, cycle_file, cycle_ids, load, load_cycle, load_plan, slugs
 
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -46,6 +46,49 @@ def check_plan(plan, where, err):
                         err(f"{wk} {d.get('date')}: workout missing '{k}'")
     if not all(isinstance(n.get("body"), str) and n.get("title") for n in plan.get("notes", [])):
         err(f"{where}.notes: each note needs title and body (string)")
+
+
+def check_race(r, where, err):
+    """What src/race.tsx assumes: a violation here crashes the Race day tab, not just a chart."""
+    missing = [k for k in ("goalTime", "goalPace", "start", "finish", "courseKm", "climbM", "descentM", "measuredToKm",
+                           "profileNote", "points", "features", "stops", "splits", "closingPaceExample", "schedule")
+               if k not in r]
+    if missing:
+        return err(f"{where}: missing {missing}")
+    course = r["courseKm"]
+    pts = r["points"]
+    if len(pts) < 2 or any(not isinstance(p, list) or len(p) != 4 for p in pts):
+        return err(f"{where}.points: needs at least 2 [km, elevation, lat, lon]")
+    kms = [p[0] for p in pts]
+    if kms != sorted(kms) or kms[0] > 0.1 or abs(kms[-1] - course) > 0.1:
+        err(f"{where}.points: km must go up from 0 to courseKm ({course}), got {kms[0]} to {kms[-1]}")
+    for f in r["features"]:
+        if f.get("kind") not in ("up", "down"):
+            err(f"{where}.features {f.get('code')}: kind must be up | down")
+        if not f.get("fromKm", 0) < f.get("toKm", 0) <= course:
+            err(f"{where}.features {f.get('code')}: needs fromKm < toKm <= courseKm")
+    for s in r["stops"]:
+        if s.get("kind") not in ("water", "medical"):
+            err(f"{where}.stops km {s.get('km')}: kind must be water | medical")
+    splits = r["splits"]
+    if not splits or not splits[0].get("pace"):
+        return err(f"{where}.splits: the first split needs a pace")
+    prev = 0
+    no_target = False
+    for s in splits:
+        if s.get("fromKm") != prev:
+            err(f"{where}.splits: km {s.get('fromKm')} should start where the last one ended ({prev})")
+        prev = s.get("toKm")
+        pace = s.get("pace")
+        if pace and no_target:
+            err(f"{where}.splits km {s.get('fromKm')}: a pace can't follow a split without one")
+        if pace and (len(pace) != 2 or pace[0] > pace[1]):
+            err(f"{where}.splits km {s.get('fromKm')}: pace must be [fast, slow] in seconds per km")
+        no_target = no_target or not pace
+    if prev != course:
+        err(f"{where}.splits: end at km {prev}, not at courseKm ({course})")
+    if not all(x.get("time") and x.get("what") for x in r["schedule"]):
+        err(f"{where}.schedule: each entry needs time and what")
 
 
 def check(a):
@@ -112,6 +155,10 @@ def check(a):
         weeks = plans[cid].get("weeks") or [{}]
         if c.get("from") != weeks[0].get("from") or c.get("to") != weeks[-1].get("to"):
             err(f"{where}: from/to must match its plan's first and last week")
+        race_path = cycle_file(a, cid, "race")
+        if os.path.exists(race_path):
+            with open(race_path) as f:
+                check_race(json.load(f), f"{where}/race", err)
     spans = sorted((load_cycle(a, cid).get("from", ""), load_cycle(a, cid).get("to", ""), cid) for cid in ids)
     for (f1, t1, c1), (f2, _, c2) in zip(spans, spans[1:]):
         if f2 <= t1:

@@ -184,11 +184,47 @@ export type ContextDay = {
   vo2max: number | null;
 };
 
+export type RaceFeature = {
+  code: string;
+  kind: "up" | "down";
+  fromKm: number;
+  toKm: number;
+  name: string;
+  dh: string;
+  grade: string;
+  cue: string;
+};
+
+/**
+ * Optional cycles/<id>/race.json: the course of a race goal, which adds the Race day tab.
+ * The session's own text and watch workout stay in plan.json; the tab reads them from there.
+ */
+export type Race = {
+  goalTime: string;
+  goalPace: string;
+  start: string;
+  finish: string;
+  courseKm: number;
+  climbM: number;
+  descentM: number;
+  /** Up to this km the elevation was measured; past it, it comes from a terrain model. */
+  measuredToKm: number;
+  profileNote: string;
+  /** [km, elevation m, lat, lon] along the course. */
+  points: [number, number, number, number][];
+  features: RaceFeature[];
+  stops: { km: number; kind: "water" | "medical"; name: string }[];
+  /** pace in seconds per km as [fast, slow]; null = no target. */
+  splits: { fromKm: number; toKm: number; name: string; pace: [number, number] | null; cue: string }[];
+  closingPaceExample: number;
+  schedule: { time: string; what: string }[];
+};
+
 type Athlete = {
   config: Config;
   sessions: { sessions: DoneSession[] };
   context: { sleepTarget: number; days: ContextDay[] };
-  cycles: Record<string, { cycle: Cycle; plan: Plan }>;
+  cycles: Record<string, { cycle: Cycle; plan: Plan; race?: Race }>;
 };
 
 // ---------------------------------------------------------------- athletes
@@ -247,6 +283,7 @@ export const isActiveCycle = cycle?.id === config.activeCycle;
 export const cycleUrl = (id: string) => (id === config.activeCycle ? `/${slug}` : `/${slug}/${id}`);
 export const plan: Plan = A.cycles[cycle?.id]?.plan ?? { phases: [], notes: [], weeks: [] };
 export const goal: Goal = cycle?.goal ?? { type: "habit" };
+export const race: Race | null = A.cycles[cycle?.id]?.race ?? null;
 /** Every activity ever logged, across cycles. The History tab reads these. */
 export const allSessions = A.sessions.sessions;
 /** Activities of the cycle on screen. Everything plan-related reads these. */

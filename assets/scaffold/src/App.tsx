@@ -1,13 +1,17 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ContextPanel, HistoryPanel, ProgressPanel, RunsPanel, TrackedPanel } from "./panels";
 import { CalendarPanel, NotesPanel } from "./calendar";
 import { ThemePicker } from "./ThemePicker";
 import { useTheme } from "./theme";
-import { athleteNames, config, currentWeek, cycle, cycles, cycleUrl, slugs, daysUntil, goal, goalDate, isActiveCycle, nextSession, plan, slug, t, weekday } from "./lib";
+import { athleteNames, config, currentWeek, cycle, cycles, cycleUrl, slugs, daysUntil, goal, goalDate, isActiveCycle, nextSession, plan, race, slug, t, weekday } from "./lib";
+
+// Its own chunk: the map library only loads for whoever opens this tab.
+const RacePanel = lazy(() => import("./race"));
 
 export default function App() {
   const tabs = [
     { id: "progress", label: t.tabs.progress },
+    ...(race ? [{ id: "race", label: t.tabs.race }] : []),
     { id: "calendar", label: t.tabs.calendar },
     ...config.tracked.map((x) => ({ id: `tracked:${x.id}`, label: x.label })),
     { id: "runs", label: t.tabs.runs },
@@ -135,6 +139,7 @@ export default function App() {
 
       <main key={theme.resolved}>
         {tab === "progress" && <ProgressPanel />}
+        {tab === "race" && <Suspense fallback={null}><RacePanel /></Suspense>}
         {tab === "calendar" && <CalendarPanel />}
         {issue && <TrackedPanel key={issue.id} issue={issue} />}
         {tab === "runs" && <RunsPanel />}

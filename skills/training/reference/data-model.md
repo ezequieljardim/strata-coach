@@ -14,6 +14,7 @@ athletes/<slug>/
   cycles/<id>/    one per goal; past cycles are kept exactly as they ended
     cycle.json    id, status, from, to, goal, result
     plan.json     phases, notes, weeks → days → workouts
+    race.json     optional: course, elevation and pacing of a race; adds the Race day tab
     retro.md      written when the cycle closes (in the athlete's language)
 ```
 
@@ -123,6 +124,42 @@ Weeks run Monday to Sunday with all 7 days present. `tools/plan.py skeleton` cre
 `km`/`min` of a day are the source; `weeks[].sessions`, `plannedKm` and `hours` are derived — never
 hand-edit them, run `tools/plan.py derive`. A workout with `type: "race"` becomes the race event
 in the calendar.
+
+## cycles/{id}/race.json (optional)
+
+Its presence adds a **Race day** tab to that cycle: map, elevation profile, pacing, split times,
+schedule and watch workout. Without it there's no tab. User-facing text is in the athlete's language.
+
+```jsonc
+{
+  "goalTime": "59:30", "goalPace": "5:57/km",
+  "start": "City Hall", "finish": "Harbour",
+  "courseKm": 10, "climbM": 42, "descentM": 40,
+  "measuredToKm": 7.5,                 // elevation measured up to here; a terrain model past it
+  "profileNote": "Where the elevation comes from and how far to trust it.",
+  "points": [[0, 12, -34.60, -58.38], [0.05, 13, -34.60, -58.38]],   // [km, elevation m, lat, lon], from 0 to courseKm
+  "features": [{
+    "code": "S1", "kind": "up",        // "up" | "down"; the code labels the map and the chart
+    "fromKm": 2.1, "toKm": 2.6,
+    "name": "Bridge", "dh": "+12 m", "grade": "2.4%", "cue": "Hold effort, not pace."
+  }],
+  "stops": [{ "km": 5, "kind": "water", "name": "Plaza" }],   // "water" | "medical"
+  "splits": [                          // contiguous, from km 0 to courseKm
+    { "fromKm": 0, "toKm": 8, "name": "Settle", "pace": [355, 365], "cue": "…" },   // [fast, slow] seconds per km
+    { "fromKm": 8, "toKm": 10, "name": "Close", "pace": null, "cue": "…" }          // null = no target; only after the paced splits
+  ],
+  "closingPaceExample": 350,           // seconds per km; projects the finish past the last paced split
+  "schedule": [{ "time": "06:30", "what": "Breakfast" }]
+}
+```
+
+`splits` repeat the paces of the race session in `plan.json`: change both together. The session's
+text and watch workout stay in `plan.json` (the workout with `type: "race"` on `goal.date`); the tab
+reads them from there.
+
+The map loads OpenStreetMap tiles from the viewer's browser, so OpenStreetMap sees the area being
+viewed and the site's address. Their policy requires the visible attribution the map shows and a
+Referer header: don't set `Referrer-Policy: no-referrer` on the site.
 
 ## sessions.json
 
