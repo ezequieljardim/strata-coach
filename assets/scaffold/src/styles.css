@@ -34,9 +34,11 @@ h1 { font-size: clamp(var(--text-2xl), 5vw, var(--text-4xl)); }
 h2 { font-size: var(--text-xl); }
 h3 { font-size: var(--text-lg); }
 
+/* Under a notch, iOS 26 blurs a band taller than the status bar itself: the extra --space-xl
+   keeps the first line out of it. Without a notch the inset is 0 and --space-lg wins. */
 .app {
   max-width: 1120px; margin: 0 auto;
-  padding: max(var(--space-lg), env(safe-area-inset-top)) max(var(--space-md), env(safe-area-inset-right))
+  padding: max(var(--space-lg), calc(env(safe-area-inset-top) + var(--space-xl))) max(var(--space-md), env(safe-area-inset-right))
     max(var(--space-2xl), env(safe-area-inset-bottom)) max(var(--space-md), env(safe-area-inset-left));
 }
 
@@ -276,10 +278,14 @@ footer { margin-top: var(--space-2xl); padding-top: var(--space-md); border-top:
 
 /* ── day detail (modal) ─────────────────────────────────────────────────────── */
 .modalBackdrop {
-  position: fixed; inset: 0; background: var(--backdrop); z-index: var(--z-modal); display: flex; align-items: center; justify-content: center;
-  padding: max(var(--space-md), env(safe-area-inset-top)) var(--space-md) max(var(--space-md), env(safe-area-inset-bottom));
+  /* The backdrop is the scroller, not the modal: a modal capped in vh never overflows on iOS
+     (vh is the tallest viewport), so the swipe fell through to the page behind. `contain`
+     stops it chaining there; `margin: auto` centres without clipping a tall modal's top. */
+  position: fixed; inset: 0; background: var(--backdrop); z-index: var(--z-modal); display: flex;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: max(var(--space-md), calc(env(safe-area-inset-top) + var(--space-xl))) var(--space-md) max(var(--space-md), env(safe-area-inset-bottom));
 }
-.modal { background: var(--card); border: var(--rule-hair) solid var(--line); border-top: var(--rule-bar) solid var(--line-strong); border-radius: var(--radius); max-width: 640px; width: 100%; max-height: 88vh; overflow-y: auto; padding: var(--space-lg); position: relative; }
+.modal { background: var(--card); border: var(--rule-hair) solid var(--line); border-top: var(--rule-bar) solid var(--line-strong); border-radius: var(--radius); max-width: 640px; width: 100%; margin: auto; padding: var(--space-lg); position: relative; }
 .close { position: absolute; top: var(--space-xs); right: var(--space-xs); width: 44px; height: 44px; background: none; border: 0; color: var(--muted); font-size: var(--text-2xl); line-height: 1; }
 .close:hover { color: var(--ink); }
 .modalDate { margin: 0 0 var(--space-md); color: var(--muted); font-size: var(--text-sm); }
@@ -351,7 +357,7 @@ footer { margin-top: var(--space-2xl); padding-top: var(--space-md); border-top:
 .strengthTable th { white-space: normal; }
 
 @media (max-width: 48rem) {
-  .modal { padding: var(--space-md); max-height: 92vh; }
+  .modal { padding: var(--space-md); }
   .fbTable, .fbTable tbody, .fbTable tr, .fbTable th, .fbTable td { display: block; }
   .fbTable thead { display: none; }
   .fbTable tr { padding: var(--space-sm) 0; position: relative; }
