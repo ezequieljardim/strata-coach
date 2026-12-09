@@ -1,96 +1,142 @@
-import { lazy, Suspense, useState } from "react";
-import { ContextPanel, HistoryPanel, ProgressPanel, RunsPanel, TrackedPanel } from "./panels";
-import { CalendarPanel, NotesPanel } from "./calendar";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { StatsPanel, statSections } from "./panels";
+import { PlanPanel } from "./plan";
+import { NotesPanel } from "./calendar";
 import { ThemePicker } from "./ThemePicker";
 import { useTheme } from "./theme";
-import { athleteNames, config, currentWeek, cycle, cycles, cycleUrl, slugs, daysUntil, goal, goalDate, isActiveCycle, nextSession, plan, race, slug, t, weekday } from "./lib";
+import { athleteNames, config, currentWeek, cycle, cycles, cycleUrl, slugs, daysUntil, goal, goalDate, isActiveCycle, plan, race, slug, t, weekday } from "./lib";
 
 // Its own chunk: the map library only loads for whoever opens this tab.
 const RacePanel = lazy(() => import("./race"));
 
+type Route = { tab: string; section?: string };
+
+/**
+ * The tab lives in the URL hash so it can be linked and survives a reload. A section of
+ * Números is a hash of its own (#easy), and the old tab names (#runs, #context…) still land
+ * where their content went.
+ */
+function resolve(hash: string, tabs: string[]): Route {
+  const h = decodeURIComponent(hash.replace(/^#/, ""));
+  if (tabs.includes(h)) return { tab: h };
+  if (h === "progress" || h === "calendar") return { tab: "plan" };
+  if (h === "strength") return { tab: "plan", section: "strength" };
+  const sec = statSections().find((s) => s.id === h || s.legacy.includes(h));
+  if (sec) return { tab: "stats", section: sec.id };
+  return { tab: "plan" };
+}
+
 export default function App() {
+  const hasNotes = !!(config.zones || plan.notes.length);
   const tabs = [
-    { id: "progress", label: t.tabs.progress },
+    { id: "plan", label: t.tabs.plan },
+    { id: "stats", label: t.tabs.stats },
     ...(race ? [{ id: "race", label: t.tabs.race }] : []),
-    { id: "calendar", label: t.tabs.calendar },
-    ...config.tracked.map((x) => ({ id: `tracked:${x.id}`, label: x.label })),
-    { id: "runs", label: t.tabs.runs },
-    { id: "context", label: t.tabs.context },
-    ...(config.zones || plan.notes.length ? [{ id: "notes", label: t.tabs.notes }] : []),
-    { id: "history", label: t.tabs.history },
+    ...(hasNotes ? [{ id: "notes", label: t.tabs.notes }] : []),
   ];
-  // The tab lives in the URL hash (/<slug>#runs) so a tab can be linked and survives a reload.
-  const [tab, setTabState] = useState(() => {
-    const h = decodeURIComponent(location.hash.slice(1));
-    return tabs.some((x) => x.id === h) ? h : "progress";
-  });
+  const ids = tabs.map((x) => x.id);
+  const [route, setRoute] = useState<Route>(() => resolve(location.hash, ids));
+
+  useEffect(() => {
+    const onHash = () => setRoute(resolve(location.hash, ids));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Landing on a section (#easy) scrolls to it once its tab has rendered.
+  useEffect(() => {
+    if (route.section) document.getElementById(route.section)?.scrollIntoView({ block: "start" });
+  }, [route]);
+
   const setTab = (id: string) => {
-    setTabState(id);
-    history.replaceState(null, "", id === "progress" ? location.pathname : `#${id}`);
+    setRoute({ tab: id });
+    history.replaceState(null, "", id === "plan" ? location.pathname : `#${id}`);
+    window.scrollTo({ top: 0 });
   };
+
   const theme = useTheme();
   const left = daysUntil(goalDate);
-  const next = nextSession();
   const g = goal;
   // A race is titled by its name; other goals by what they aim at, so the target isn't repeated below.
   const title = g.name ?? g.target ?? (g.distanceKm ? `${g.distanceKm} km` : config.athlete.name);
-  const issue = config.tracked.find((x) => `tracked:${x.id}` === tab);
   const [footA, footCode, footB] = t.footer(slug!);
+  const more = [g.target !== title ? g.target : null, g.place].filter(Boolean) as string[];
 
   return (
     <div className="app">
-      <header>
-        <div className="hero">
-          <div>
-            <p className="kicker">{g.type === "race" ? t.roadTo : t.goal}</p>
-            <h1>{title}</h1>
-            <p className="meta">
-              {[
-                `${weekday(goalDate)} ${goalDate.split("-").reverse().join("/")}`,
-                g.time,
-                g.place,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </div>
-          {isActiveCycle ? (
-            <div className="countdown">
-              <span className="n">{left}</span>
-              <span className="l">{t.day(left)}</span>
-            </div>
-          ) : (
-            <div className="countdown past">
-              <span className="n">{cycle.result?.time ?? "✓"}</span>
-              <span className="l">{cycle.result?.summary ?? t.cycleStatus[cycle.status]}</span>
-            </div>
+      <header className="top">
+        <div className="race">
+          <h1>{title}</h1>
+          <p className="when">
+            <span>{weekday(goalDate)} {goalDate.split("-").reverse().join("/")}</span>
+            {g.time && <span>{g.time}</span>}
+            {isActiveCycle && <span>{t.home.weekOf(currentWeek.n, plan.weeks.length)}, {currentWeek.phase}</span>}
+          </p>
+          {more.length > 0 && (
+            <details className="goalMore">
+              <summary>{t.home.goalDetails}</summary>
+              {more.map((x, i) => <p key={i}>{x}</p>)}
+            </details>
           )}
         </div>
-
-        {!isActiveCycle && (
-          <p className="pastBanner">
-            {t.viewingPast} <a href={cycleUrl(config.activeCycle)}>{t.backToCurrent}</a>
+        {isActiveCycle ? (
+          // Past race day with the cycle not closed yet: no negative countdown.
+          left >= 0 && <p className="countdown">
+            <span className="n">{left}</span>
+            <span className="l">{t.day(left)}</span>
+          </p>
+        ) : (
+          <p className="countdown past">
+            <span className="n">{cycle.result?.time ?? t.cycleStatus[cycle.status]}</span>
+            {cycle.result?.summary && <span className="l">{cycle.result.summary}</span>}
           </p>
         )}
+      </header>
 
-        <div className="themeRow">
+      {!isActiveCycle && (
+        <p className="pastBanner">
+          {t.viewingPast} <a href={cycleUrl(config.activeCycle)}>{t.backToCurrent}</a>
+        </p>
+      )}
+
+      <nav className="tabs" aria-label={t.home.tabsLabel}>
+        {tabs.map((x) => (
+          <button
+            type="button"
+            key={x.id}
+            aria-current={route.tab === x.id ? "page" : undefined}
+            onClick={() => setTab(x.id)}
+          >
+            {x.label}
+          </button>
+        ))}
+      </nav>
+
+      <main key={theme.resolved} className={"tab-" + route.tab}>
+        {route.tab === "plan" && <PlanPanel />}
+        {route.tab === "stats" && <StatsPanel />}
+        {route.tab === "race" && <Suspense fallback={null}><RacePanel /></Suspense>}
+        {route.tab === "notes" && <NotesPanel />}
+      </main>
+
+      <footer>
+        <div className="settings">
           {slugs.length > 1 && (
-            <label className="cyclePick">
+            <label className="pick">
               <span>{t.athlete}</span>
               <select value={slug!} onChange={(e) => (location.href = `/${e.target.value}`)}>
-                {slugs.map((s) => (
-                  <option key={s} value={s}>{athleteNames[s]}</option>
-                ))}
+                {slugs.map((s) => <option key={s} value={s}>{athleteNames[s]}</option>)}
               </select>
             </label>
           )}
           {cycles.length > 1 && (
-            <label className="cyclePick">
+            <label className="pick">
               <span>{t.cycle}</span>
               <select value={cycle.id} onChange={(e) => (location.href = cycleUrl(e.target.value))}>
                 {cycles.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {(c.goal.name ?? c.goal.target ?? c.id) + " · " + t.cycleStatus[c.status]}
+                    {(c.goal.name ?? c.goal.target ?? c.id) + ", " + t.cycleStatus[c.status]}
                   </option>
                 ))}
               </select>
@@ -98,59 +144,8 @@ export default function App() {
           )}
           <ThemePicker mode={theme.mode} onChange={theme.setMode} t={t} />
         </div>
-
-        <div className="strips">
-          <div className="strip">
-            <span className="l">{t.week}</span>
-            <span className="v">
-              {currentWeek.n} <em>{t.of} {plan.weeks.length}</em>
-            </span>
-          </div>
-          <div className="strip">
-            <span className="l">{t.phase}</span>
-            <span className="v">{currentWeek.phase}</span>
-          </div>
-          {g.target && g.target !== title && (
-            <div className="strip">
-              <span className="l">{t.goal}</span>
-              <span className="v">{g.target}</span>
-            </div>
-          )}
-          {isActiveCycle && (
-            <div className="strip wide">
-              <span className="l">{t.nextSession}</span>
-              <span className="v">
-                {next
-                  ? `${next.s.date.slice(8)}/${next.s.date.slice(5, 7)} · ${next.s.name}${next.s.km ? ` · ${next.s.km} km` : ""}`
-                  : "—"}
-              </span>
-            </div>
-          )}
-        </div>
-
-        <nav>
-          {tabs.map((x) => (
-            <button key={x.id} className={tab === x.id ? "on" : ""} onClick={() => setTab(x.id)}>
-              {x.label}
-            </button>
-          ))}
-        </nav>
-      </header>
-
-      <main key={theme.resolved}>
-        {tab === "progress" && <ProgressPanel />}
-        {tab === "race" && <Suspense fallback={null}><RacePanel /></Suspense>}
-        {tab === "calendar" && <CalendarPanel />}
-        {issue && <TrackedPanel key={issue.id} issue={issue} />}
-        {tab === "runs" && <RunsPanel />}
-        {tab === "context" && <ContextPanel />}
-        {tab === "notes" && <NotesPanel />}
-        {tab === "history" && <HistoryPanel />}
-      </main>
-
-      <footer>
         <p>
-          {config.athlete.name} · {footA} <code>{footCode}</code> {footB}
+          {config.athlete.name}. {footA} <code>{footCode}</code> {footB}
         </p>
       </footer>
     </div>

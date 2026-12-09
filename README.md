@@ -11,14 +11,14 @@ thing: **the coach brakes more than it pushes**.
 
 *Demo athlete with synthetic data.*
 
-![Plan progress and weekly volume](docs/screenshots/progress.png)
+![The Plan tab: what's next, this week, plan progress](docs/screenshots/plan.png)
 
 | | |
 |---|---|
-| ![Day detail with the coach's feedback](docs/screenshots/day-detail.png) | ![A tracked symptom week over week](docs/screenshots/knee.png) |
-| **Day detail** — the prescription, what was done, and the feedback | **Tracked symptom** — when it shows up, week over week |
-| ![Cadence and heart rate, dark theme](docs/screenshots/runs-dark.png) | ![Sleep, weight and resting HR](docs/screenshots/context.png) |
-| **Runs** — cadence and HR against the easy-day cap (dark theme) | **Context** — sleep, weight, resting HR |
+| ![Day detail with the coach's feedback](docs/screenshots/day-detail.png) | ![Easy-run heart rate against the ceiling](docs/screenshots/easy.png) |
+| **Day detail** — the prescription, what was done, and the feedback | **Numbers** — each easy run's average-to-peak HR against the ceiling |
+| ![A tracked symptom run by run](docs/screenshots/knee.png) | ![Sleep, HRV and resting HR](docs/screenshots/recovery.png) |
+| **Tracked symptom** — streak, every run coloured by symptom, onset trend | **Recovery** — sleep against target, HRV and resting HR against a 30-day band |
 
 ![History across goals](docs/screenshots/history.png)
 
@@ -174,11 +174,14 @@ SITE_PASSWORD          →  the site asks for a password before anything loads
 
 ## What the dashboard shows
 
-Per athlete, at `/<slug>`: plan progress and weekly volume, a calendar with every day's full
-prescription and the coach's feedback on done days, one tab per tracked issue (key metric week
-over week, log, traffic light), runs with cadence and HR charts, recovery context (sleep, resting
-HR, weight), and the plan's notes as short articles. Light, dark or system theme. A picker at `/`
-when there's more than one athlete.
+Per athlete, at `/<slug>`, three tabs. **Plan**: the next session first, this week day by day,
+plan progress week by week, the coach's latest feedback, strength done against planned, and every
+week with each day's full prescription and feedback. **Numbers**: volume, easy-run HR against the
+ceiling, one section per tracked issue (streak, run by run, onset trend, log, traffic light), the
+aerobic engine (pace at a fixed HR, VO2max, cadence), recovery against the athlete's own 30-day
+range, a run log and history across goals. **Notes**: the plan's notes as short articles; plus
+**Race day** when the cycle has a course. Light by default, dark or system on request. A picker at
+`/` when there's more than one athlete.
 
 ## What you need
 

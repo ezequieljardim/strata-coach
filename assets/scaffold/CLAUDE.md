@@ -74,9 +74,14 @@ Everything per athlete in `athletes/<slug>/`. No backend: edit the JSON, commit,
   `feedback.matters` and `feedback.whereYouAre` are **arrays of strings**: a bare string blanks the
   whole app.
 - `context.json` — sleep, weight, resting HR, HRV, steps.
+- `strength.json` — optional: strength workouts as logged in the athlete's training app
+  (`tools/opengym/ingest.py`, runbook 4b). Bands and periodic tests are added by hand. Its presence
+  adds a Strength section to the Plan tab; `rules.strengthMaxStepKg` / `rules.strengthOverMinPct` drive its alerts.
 - `cycles/<id>/cycle.json` — the goal, dates, status (`active` | `completed` | `abandoned`) and result.
 - `cycles/<id>/plan.json` — the weeks. **Only changes when the training plan changes** (rule 6).
   `cycles/<id>/retro.md` is written when the cycle closes.
+- `cycles/<id>/race.json` — optional: course, elevation and pacing of a race. Its presence adds the
+  Race day tab. Its `splits` repeat the paces of the race session in `plan.json`: change both together.
 - `config.json` — `schemaVersion`, `activeCycle`, schedule, rules, zones, gear, tracked issues,
   locale, ingest, calendar.
   The dashboard reads everything athlete-specific from here; `src/` knows no athlete.

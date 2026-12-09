@@ -168,6 +168,7 @@ Referer header: don't set `Referrer-Policy: no-referrer` on the site.
   "date": "2027-05-04", "cycle": "2027-media-bsas", "week": 1, "done": true,   // cycle/week null between cycles
   "type": "run",                 // "run" | "walk" — walks don't count as running volume
   "km": 3.6, "minutes": 41, "avgHr": 131, "maxHr": 149, "cadence": 166,
+  "paceAtHr": 7.96,              // optional, hae ingest only: min/km at config.ingest.hae.paceAtHr
   "shoes": "Pegasus 41", "surface": "Park loop", "rpe": 4,
   "tracked": { "knee": { "present": true, "onsetMin": 28, "severity": 2 } },
   "pendingReport": true,         // written by an ingest tool; delete once the athlete reported
@@ -188,6 +189,20 @@ Sorted by date. `cycle` and `week` are the cycle and plan week the date falls in
 date is outside every cycle — e.g. recovery weeks after a race). `tracked` has one key per
 `config.tracked[].id`; with `pendingReport`, `present: false` means **not reported**.
 Keys starting with `_` are free-form archival analysis the app ignores.
+
+`paceAtHr` is the aerobic-fitness trend on the Numbers tab: the median pace over steady running
+minutes (HR within 4 bpm of the two before) at `ingest.hae.paceAtHr` (default 150) ± 5 bpm,
+leaving out the first 10 minutes of running, from the workout's GPS route. Fewer than 6 such
+minutes leaves it `null`. `tools/hae/hae.py merge` fills it on reviewed runs too, since the athlete
+never writes it. Pick a target the athlete's easy runs actually sit at.
+
+## strength.json
+
+Optional: strength workouts as logged in the athlete's training app (`tools/opengym/ingest.py`,
+runbook 4b); bands and periodic tests are added by hand. Its presence adds a Strength section to
+the Plan tab: sessions done against planned, by kind (the plan workout's name up to the first
+`(` or `,`), alerts driven by `rules.strengthMaxStepKg` / `rules.strengthOverMinPct`, loads and
+tests. A strength day counts as done by a logged workout on that date, never by a walk.
 
 ## context.json
 

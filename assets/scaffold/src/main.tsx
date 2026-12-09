@@ -5,6 +5,11 @@ import { athleteNames, athleteUiLangs, config, goal, needsUpgrade, slug, slugs, 
 import { stringsFor } from "./i18n";
 import { ThemePicker } from "./ThemePicker";
 import { useTheme } from "./theme";
+import "@fontsource/saira-condensed/800.css";
+import "@fontsource/albert-sans/400.css";
+import "@fontsource/albert-sans/500.css";
+import "@fontsource/albert-sans/600.css";
+import "@fontsource/jetbrains-mono/500.css";
 import "./styles.css";
 
 const LAST = "lastAthlete";

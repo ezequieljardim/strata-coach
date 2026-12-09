@@ -40,3 +40,6 @@ vite.config.ts.timestamp-*
 __pycache__/
 tools/hae/raw/
 tools/hae/out/
+
+# hallmark: local design-tool state
+.hallmark/

@@ -96,6 +96,7 @@ export type Config = {
   schemaVersion?: number;
   activeCycle: string;
   athlete: { name: string; age?: number; heightCm?: number; weightKg?: number };
+  ingest?: { hae?: { paceAtHr?: number } };
   schedule: {
     /** Run days the plan uses. */
     days: string[];
@@ -159,6 +160,8 @@ export type DoneSession = {
   avgHr: number | null;
   maxHr: number | null;
   cadence: number | null;
+  /** Median min/km over steady running minutes at `ingest.hae.paceAtHr` ± 5 bpm (tools/hae). */
+  paceAtHr?: number | null;
   shoes?: string;
   surface?: string;
   rpe?: number | null;
@@ -220,9 +223,42 @@ export type Race = {
   schedule: { time: string; what: string }[];
 };
 
+/** One set as logged: reps, or seconds for timed holds. `kg` absent = bodyweight or band. */
+export type StrengthSet = { reps?: number | null; sec?: number; kg?: number };
+
+/**
+ * A finished strength workout, loaded from the athlete's training app by a tool
+ * (tools/opengym/ingest.py). The app records sets and weights; `bands` and `tests` are written
+ * by hand from what the athlete reports, because the app has no field for them.
+ */
+export type StrengthWorkout = {
+  id: string;
+  date: string;
+  cycle: string | null;
+  week: number | null;
+  name: string;
+  start: string;
+  minutes: number | null;
+  avgHr: number | null;
+  maxHr: number | null;
+  exercises: {
+    id: string;
+    name: string;
+    planned: { sets?: number; reps?: number; sec?: number };
+    sets: StrengthSet[];
+  }[];
+  /** Exercise name → band used ("red, folded in half"). */
+  bands?: Record<string, string>;
+  /** Periodic tests (max push-ups, max plank...), to compare across the cycle. */
+  tests?: { name: string; value: number; unit: string }[];
+  notes?: string;
+};
+
 type Athlete = {
   config: Config;
   sessions: { sessions: DoneSession[] };
+  /** Optional: only athletes whose strength work is logged have it. */
+  strength?: { workouts: StrengthWorkout[] };
   context: { sleepTarget: number; days: ContextDay[] };
   cycles: Record<string, { cycle: Cycle; plan: Plan; race?: Race }>;
 };
@@ -289,6 +325,12 @@ export const allSessions = A.sessions.sessions;
 /** Activities of the cycle on screen. Everything plan-related reads these. */
 export const sessions = allSessions.filter((s) => s.cycle === cycle?.id);
 export const context = A.context;
+/** Every strength workout logged, across cycles, oldest first. */
+export const allStrength: StrengthWorkout[] = [...(A.strength?.workouts ?? [])].sort((x, y) =>
+  (x.date + x.start).localeCompare(y.date + y.start),
+);
+/** Strength workouts of the cycle on screen. */
+export const strength = allStrength.filter((w) => w.cycle === cycle?.id);
 
 // ------------------------------------------------- the plan detail, structured
 
@@ -453,12 +495,14 @@ export function weekday(date: string): string {
 }
 
 /** Pace as min:sec per km. */
+/** 7.98 → "7:59". Rounds whole seconds first, so 7.999 is "8:00", never "7:60". */
+export function fmtPace(x: number): string {
+  const s = Math.round(x * 60);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 export function pace(km: number, minutes: number): string {
-  if (!km || !minutes) return "—";
-  const x = minutes / km;
-  const m = Math.floor(x);
-  const s = Math.round((x - m) * 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
+  return km && minutes ? fmtPace(minutes / km) : "—";
 }
 
 export function paceNum(km: number, minutes: number): number | null {
@@ -531,14 +575,116 @@ export function average(field: keyof ContextDay): number | null {
   return v.length ? +mean(v).toFixed(2) : null;
 }
 
-/** Next pending session in the plan. */
-export function nextSession(): { s: PlanSession; week: number } | null {
-  for (const w of plan.weeks) {
-    for (const s of w.sessions) {
-      if (s.date >= TODAY && !sessions.some((h) => h.date === s.date && h.done)) {
-        return { s, week: w.n };
-      }
+// ---------------------------------------------------------------- strength
+
+/** Heaviest set of an exercise in a workout, or null when it has no external load. */
+export function topKg(sets: StrengthSet[]): number | null {
+  const kg = sets.map((x) => x.kg ?? 0).filter((x) => x > 0);
+  return kg.length ? Math.max(...kg) : null;
+}
+
+/** "7.5 kg · 10/10/10", "39/40/40 s", "10/8/8". */
+export function setsText(sets: StrengthSet[]): string {
+  const timed = sets.some((x) => x.sec != null);
+  const n = sets.map((x) => (timed ? x.sec : x.reps) ?? "—").join("/");
+  const kg = topKg(sets);
+  const num = (v: number) => v.toLocaleString(t.htmlLang);
+  return (kg ? `${num(kg)} ${t.units.kg} · ` : "") + n + (timed ? " s" : "");
+}
+
+export function plannedText(p: { sets?: number; reps?: number; sec?: number }): string {
+  if (!p.sets) return "—";
+  return `${p.sets}x${p.sec != null ? `${p.sec} s` : (p.reps ?? "")}`;
+}
+
+/** The strength workout prescribed on a date, if the plan has one. */
+function plannedStrength(date: string): Workout | undefined {
+  for (const c of Object.values(A.cycles)) {
+    for (const w of c.plan?.weeks ?? []) {
+      const d = w.days.find((x) => x.date === date);
+      const s = d?.workouts.find((x) => x.sport === "strength");
+      if (s) return s;
     }
   }
-  return null;
+  return undefined;
 }
+
+function isDeload(cycleId: string | null, week: number | null): boolean {
+  if (!cycleId || week == null) return false;
+  return !!A.cycles[cycleId]?.plan?.weeks.find((w) => w.n === week)?.deload;
+}
+
+/**
+ * What the coach would point out about a strength workout, from the athlete's own rules:
+ * a load jump bigger than `rules.strengthMaxStepKg` since the last time that exercise was done,
+ * any load increase in a deload week, and a session longer than the plan by more than
+ * `rules.strengthOverMinPct`. Without those rules nothing is flagged.
+ */
+export function strengthFlags(w: StrengthWorkout): string[] {
+  const out: string[] = [];
+  const step = config.rules.strengthMaxStepKg as number | undefined;
+  const overPct = config.rules.strengthOverMinPct as number | undefined;
+  const before = allStrength.filter((x) => (x.date + x.start) < (w.date + w.start));
+  const deload = isDeload(w.cycle, w.week);
+  for (const e of w.exercises) {
+    const now = topKg(e.sets);
+    if (now == null) continue;
+    const prevW = [...before].reverse().find((x) => x.exercises.some((y) => y.id === e.id && topKg(y.sets) != null));
+    const prev = prevW ? topKg(prevW.exercises.find((y) => y.id === e.id)!.sets) : null;
+    if (prev == null) continue;
+    const up = +(now - prev).toFixed(2);
+    if (deload && up > 0) out.push(t.strength.flagDeload(e.name, prev, now));
+    else if (step != null && up > step) out.push(t.strength.flagJump(e.name, prev, now, step));
+  }
+  const planned = plannedStrength(w.date);
+  if (overPct != null && planned?.min && w.minutes && w.minutes > planned.min * (1 + overPct / 100)) {
+    out.push(t.strength.flagLong(w.minutes, planned.min));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- questions the numbers answer
+
+/** The plan day for a date in any cycle (runs from past cycles still have their prescription). */
+export function planDayAny(date: string): PlanDay | undefined {
+  for (const c of Object.values(A.cycles)) {
+    const d = c.plan?.weeks.flatMap((w) => w.days).find((x) => x.date === date);
+    if (d) return d;
+  }
+  return undefined;
+}
+
+/** Workout types the easy-day HR ceiling applies to. */
+const EASY_TYPES = new Set(["endurance", "long", "recovery"]);
+
+/** The run's prescribed type, when a plan had one that day. */
+export function runType(date: string): string | null {
+  return planDayAny(date)?.workouts.find((w) => w.sport === "run")?.type ?? null;
+}
+
+export const isEasyRun = (s: DoneSession) => EASY_TYPES.has(runType(s.date) ?? "");
+
+/** The heart rate the pace-at-HR trend is measured at (tools/hae writes `paceAtHr`). */
+export const paceAtHrTarget = config.ingest?.hae?.paceAtHr ?? 150;
+
+/** Mean and standard deviation of a context metric over the 30 days before the last value. */
+export function baseline(field: keyof ContextDay, n = 30): { lo: number; hi: number; mean: number } | null {
+  const v = context.days.map((d) => d[field]).filter((x): x is number => typeof x === "number").slice(-n);
+  if (v.length < 7) return null;
+  const m = mean(v);
+  const sd = Math.sqrt(mean(v.map((x) => (x - m) ** 2)));
+  return { lo: +(m - sd).toFixed(1), hi: +(m + sd).toFixed(1), mean: +m.toFixed(1) };
+}
+
+/** Runs since the last one with a reported symptom; reports still pending stop the count. */
+export function symptomFreeStreak(issue: string): number {
+  let n = 0;
+  for (const r of [...allRuns].reverse()) {
+    if (r.pendingReport || r.tracked?.[issue]?.present) break;
+    n++;
+  }
+  return n;
+}
+
+/** The latest session that has the coach's feedback. */
+export const lastFeedback = [...allSessions].reverse().find((s) => s.feedback) ?? null;

@@ -31,13 +31,18 @@ async function shot(name, { hash = "", scheme = "light", height = 1100, after = 
   console.log(name);
 }
 await send("Page.enable");
-await shot("progress", { height: 1000 });
-await shot("progress-dark", { scheme: "dark", height: 1000 });
-await shot("calendar", { hash: "calendar", height: 900 });
-await shot("day-detail", { hash: "calendar", height: 1500,
+// The app reads the real date; pin it to the demo's `today` (make_demo.py) so "today" and the
+// countdown land mid-plan whenever the screenshots are retaken.
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+  const T = new Date("2026-09-16T12:00:00").getTime(), D = Date;
+  class F extends D { constructor(...a) { super(...(a.length ? a : [T])); } static now() { return T; } }
+  window.Date = F;
+})()` });
+await shot("plan", { height: 1400 });
+await shot("day-detail", { height: 1500,
   after: `(() => { const c=[...document.querySelectorAll('.dayCell.done')].pop(); c && c.click(); })()` });
-await shot("knee", { hash: "tracked:knee", height: 1000 });
-await shot("runs-dark", { hash: "runs", scheme: "dark", height: 1100 });
-await shot("context", { hash: "context", height: 1000 });
+await shot("easy", { hash: "easy", height: 1000 });
+await shot("knee", { hash: "tracked-knee", height: 1000 });
+await shot("recovery", { hash: "recovery", height: 1100 });
 await shot("history", { hash: "history", height: 1000 });
 ws.close(); chrome.kill();

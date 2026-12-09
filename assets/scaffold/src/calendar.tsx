@@ -1,19 +1,22 @@
 import { useEffect, useState } from "react";
-import { config, currentWeek, fmtDate, parseDetail, parseNote, plan, runs, sessions, t, TODAY, weekday } from "./lib";
-import type { DoneSession, Feedback, PlanDay, Week } from "./lib";
+import { allSessions, allStrength, config, currentWeek, fmtDate, parseDetail, parseNote, plan, plannedText, runs, sessions, setsText, strengthFlags, t, TODAY, weekday } from "./lib";
+import type { DoneSession, Feedback, PlanDay, StrengthWorkout, Week } from "./lib";
 
-const ICON: Record<string, string> = {
-  run: "🏃",
-  strength: "💪",
-  rest: "🛌",
-};
+const doneOn = (date: string, run: boolean) =>
+  sessions.some((s) => s.date === date && s.done && (s.type === "walk") !== run);
 
-function isDone(date: string) {
-  return sessions.some((s) => s.date === date && s.done);
-}
+const strengthOn = (date: string) => allStrength.filter((w) => w.date === date);
 
-function dayState(d: PlanDay): "done" | "today" | "past" | "future" {
-  if (isDone(d.date)) return "done";
+/**
+ * A day is done by what it planned: a run day by a run, a strength day by logged strength,
+ * a rest day by a recovery walk. A walk never ticks off a run or a strength session (08/12/2026
+ * showed upper body "done" because of two walks).
+ */
+export function dayState(d: PlanDay): "done" | "today" | "past" | "future" {
+  const hasRun = d.workouts.some((x) => x.sport === "run");
+  const hasStrength = d.workouts.some((x) => x.sport === "strength");
+  const done = hasRun ? doneOn(d.date, true) : hasStrength ? strengthOn(d.date).length > 0 : doneOn(d.date, false);
+  if (done) return "done";
   if (d.date === TODAY) return "today";
   return d.date < TODAY ? "past" : "future";
 }
@@ -109,6 +112,57 @@ function FeedbackView({ f }: { f: Feedback }) {
   );
 }
 
+/** A logged strength workout: each exercise, planned against done, and what to watch. */
+export function StrengthDone({ w }: { w: StrengthWorkout }) {
+  const flags = strengthFlags(w);
+  const bands = w.bands ?? {};
+  return (
+    <div className="modalBlock did">
+      <h3>{t.strength.done}</h3>
+      <div className="chips">
+        {w.minutes != null && <span className="chip on">{w.minutes} min</span>}
+        {w.avgHr && <span className="chip on">{t.hr} {w.avgHr}/{w.maxHr}</span>}
+      </div>
+      {flags.length > 0 && (
+        <ul className="fbList flags">
+          {flags.map((f, i) => <li key={i}>{f}</li>)}
+        </ul>
+      )}
+      <div className="tableWrap">
+        <table className="fbTable strengthTable">
+          <thead>
+            <tr>
+              <th>{t.strength.cols.exercise}</th>
+              <th>{t.strength.cols.plan}</th>
+              <th>{t.strength.cols.done}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {w.exercises.map((e) => (
+              <tr key={e.id}>
+                <th>
+                  {e.name}
+                  {bands[e.name] && <span className="band"> · {bands[e.name]}</span>}
+                </th>
+                <td className="dim">{plannedText(e.planned)}</td>
+                <td>{setsText(e.sets)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {w.tests && w.tests.length > 0 && (
+        <div className="chips">
+          {w.tests.map((x) => (
+            <span key={x.name} className="chip on">{x.name}: {x.value} {x.unit}</span>
+          ))}
+        </div>
+      )}
+      {w.notes && <p className="fbPara">{w.notes}</p>}
+    </div>
+  );
+}
+
 /** Detail panel: opens when tapping a day, or from the runs table. */
 export function Detail({ day, onClose }: { day: PlanDay; onClose: () => void }) {
   useEffect(() => {
@@ -124,14 +178,14 @@ export function Detail({ day, onClose }: { day: PlanDay; onClose: () => void }) 
   // A day can have more than one entry: the session and loose walks. The session leads
   // (it has the feedback) and the rest goes below, compact: rendering them all as equal
   // blocks made them look like duplicates.
-  const actual = sessions.filter((s) => s.date === day.date);
+  const actual = allSessions.filter((s) => s.date === day.date);
   const main: DoneSession | undefined = actual.find((r) => r.type !== "walk") ?? actual[0];
   const others = actual.filter((r) => r !== main);
 
   return (
     <div className="modalBackdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <button className="close" onClick={onClose} aria-label={t.close}>
+        <button type="button" className="close" onClick={onClose} aria-label={t.close}>
           ×
         </button>
         <p className="modalDate">
@@ -140,9 +194,7 @@ export function Detail({ day, onClose }: { day: PlanDay; onClose: () => void }) 
 
         {day.workouts.map((w, i) => (
           <div key={i} className="modalBlock">
-            <h3>
-              <span className="icon">{ICON[w.sport] ?? "•"}</span> {w.name}
-            </h3>
+            <h3>{w.name}</h3>
             <div className="chips">
               {w.type !== "rest" && <span className="chip">{t.workoutTypes[w.type] ?? w.type}</span>}
               {w.km > 0 && <span className="chip">{w.km} km</span>}
@@ -153,6 +205,8 @@ export function Detail({ day, onClose }: { day: PlanDay; onClose: () => void }) 
             {w.detail && <Prescription detail={w.detail} />}
           </div>
         ))}
+
+        {strengthOn(day.date).map((w) => <StrengthDone key={w.id} w={w} />)}
 
         {main && (
           <div className="modalBlock did">
@@ -202,6 +256,45 @@ export function Detail({ day, onClose }: { day: PlanDay; onClose: () => void }) 
   );
 }
 
+/** The seven days of a week: a grid on wide screens, a list on a phone. */
+export function WeekDays({ w, show }: { w: Week; show: (d: PlanDay) => void }) {
+  return (
+    <div className="weekDays">
+      {w.days.map((d) => {
+        const run = d.workouts.find((x) => x.sport === "run");
+        const extras = d.workouts.filter((x) => x.sport === "strength");
+        // Without a run, the strength session is the day's item, not a rest day.
+        const lead = run ?? extras[0];
+        const state = dayState(d);
+        return (
+          <button
+            type="button"
+            key={d.date}
+            className={`dayCell ${state}${lead ? "" : " rest"}`}
+            onClick={() => show(d)}
+            aria-current={d.date === TODAY ? "date" : undefined}
+          >
+            <span className="dayTop">
+              <span className="dayName">{weekday(d.date).slice(0, 3)}</span>
+              <span className="dayNum">{d.date.slice(8)}</span>
+            </span>
+            <span className="dayBody">
+              <span className="dayKind">{lead ? t.workoutTypes[lead.type] ?? lead.type : t.rest}</span>
+              <span className="dayTitle">{lead ? lead.name : ""}</span>
+            </span>
+            <span className="dayFoot">
+              {run && run.km > 0 && <span>{run.km} km</span>}
+              {run && run.min > 0 && <span className="dim">{run.min}′</span>}
+              {run && extras.length > 0 && <span className="dim">{t.home.plusStrength}</span>}
+              {state === "done" && <span className="ok">{t.home.done}</span>}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function WeekBlock({
   w,
   open,
@@ -218,8 +311,8 @@ function WeekBlock({
   const totalRuns = w.sessions.filter((x) => x.km > 0).length;
 
   return (
-    <div className={"weekBlock" + (w.n === currentWeek.n ? " current" : "")}>
-      <button className="weekHead" onClick={toggle} aria-expanded={open}>
+    <div className={"weekBlock" + (w.n === currentWeek.n ? " current" : "") + (w.to < TODAY ? " past" : "")}>
+      <button type="button" className="weekHead" onClick={toggle} aria-expanded={open}>
         <span className="weekN">{t.weekShort(w.n)}</span>
         <span className="weekInfo">
           <b>{w.phase}</b>
@@ -232,76 +325,30 @@ function WeekBlock({
           </span>
           {w.deload && <span className="tag">{t.deload}</span>}
         </span>
-        <span className={"arrow" + (open ? " open" : "")}>›</span>
+        <span className={"arrow" + (open ? " open" : "")} aria-hidden>›</span>
       </button>
 
-      {open && (
-        <div className="weekDays">
-          {w.days.map((d) => {
-            const run = d.workouts.find((x) => x.sport === "run");
-            const extras = d.workouts.filter((x) => x.sport === "strength");
-            const state = dayState(d);
-            return (
-              <button
-                key={d.date}
-                className={`dayCell ${state}${run ? "" : " rest"}`}
-                onClick={() => show(d)}
-              >
-                <span className="dayTop">
-                  <span className="dayName">{weekday(d.date).slice(0, 3)}</span>
-                  <span className="dayNum">{d.date.slice(8)}</span>
-                </span>
-                <span className="dayBody">
-                  <span className="dayIcon">{ICON[run ? "run" : "rest"]}</span>
-                  <span className="dayTitle">{run ? run.name : t.rest}</span>
-                </span>
-                <span className="dayFoot">
-                  {run && run.km > 0 && <span>{run.km} km</span>}
-                  {run && run.min > 0 && <span className="dim">{run.min}′</span>}
-                  {extras.length > 0 && <span className="dim">💪</span>}
-                  {state === "done" && <span className="ok">✓</span>}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {open && <WeekDays w={w} show={show} />}
     </div>
   );
 }
 
-export function CalendarPanel() {
-  const [open, setOpen] = useState<number[]>([currentWeek.n]);
-  const [detail, setDetail] = useState<PlanDay | null>(null);
-
+/** Every week of the plan, folded; the current one starts open. */
+export function AllWeeks({ show }: { show: (d: PlanDay) => void }) {
+  const [open, setOpen] = useState<number[]>([]);
   const toggle = (n: number) => setOpen((a) => (a.includes(n) ? a.filter((x) => x !== n) : [...a, n]));
-  const sessionCount = plan.weeks.reduce((a, w) => a + w.sessions.length, 0);
 
   return (
     <>
-      <section className="card full">
-        <h2>{t.tabs.calendar}</h2>
-        <p className="sub">{t.calendarSub(plan.weeks.length, sessionCount)}</p>
-        <div className="calActions">
-          <button onClick={() => setOpen(plan.weeks.map((w) => w.n))}>{t.openAll}</button>
-          <button onClick={() => setOpen([])}>{t.closeAll}</button>
-          <button onClick={() => setOpen([currentWeek.n])}>{t.currentWeek}</button>
-        </div>
-
-        <div className="calendar">
-          {plan.weeks.map((w) => (
-            <WeekBlock
-              key={w.n}
-              w={w}
-              open={open.includes(w.n)}
-              toggle={() => toggle(w.n)}
-              show={setDetail}
-            />
-          ))}
-        </div>
-      </section>
-
-      {detail && <Detail day={detail} onClose={() => setDetail(null)} />}
+      <div className="calActions">
+        <button type="button" onClick={() => setOpen(plan.weeks.map((w) => w.n))}>{t.openAll}</button>
+        <button type="button" onClick={() => setOpen([])}>{t.closeAll}</button>
+      </div>
+      <div className="calendar">
+        {plan.weeks.map((w) => (
+          <WeekBlock key={w.n} w={w} open={open.includes(w.n)} toggle={() => toggle(w.n)} show={show} />
+        ))}
+      </div>
     </>
   );
 }

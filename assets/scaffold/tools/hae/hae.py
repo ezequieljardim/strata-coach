@@ -26,14 +26,26 @@ versioned: if a criterion changes, it changes in a commit that can be seen and r
 
 MEASUREMENT CRITERIA (don't change without recomputing the history)
 -------------------------------------------------------------------
-· Jogging minute  = 1-min bucket faster than `jogPaceMaxMinPerKm`, grouped by rounded
-  minute (HAE series are not aligned with each other).
-· Jogging block   = contiguous jogging minutes, DISCARDING blocks whose mean cadence is
+· Jogging block   = one segment of the watch's custom workout (`activities`) whose pace is
+  under `jogPaceMaxMinPerKm` AND whose mean cadence is at least `jogMinCadence`. The watch
+  already knows where the blocks are; nothing is inferred. Added 21/09/2026 — see
+  `_recorded_blocks`.
+· Jogging minute  = FALLBACK, for workouts with no recorded segments (a free run, an older
+  export): 1-min bucket faster than `jogPaceMaxMinPerKm`, grouped by rounded minute (HAE
+  series are not aligned with each other).
+· Fallback block  = contiguous jogging minutes, DISCARDING blocks whose mean cadence is
   below `jogMinCadence`: pace alone can't tell a brisk walk from a slow jog. The filter
   applies to the block, not the minute, because a single low-cadence minute is usually the
   walk→jog transition.
   Validated 19/08/2026 against the manual analysis of 11, 14 and 16/08: reproduces
   2.54 / 2.37 / 3.71 km of jogging and 149.8 / 149.9 / 162.0 spm Apple cadence.
+· Jog pace        = total jogging minutes / total jogging km. It used to be the unweighted
+  mean of the per-minute paces; on 18/09/2026 the two differ by 1 s/km.
+· DISCONTINUITY 21/09/2026. Sessions loaded before that date kept the fallback's numbers
+  and were NOT recomputed: the raw exports of August are gone, so the history can't be
+  rebuilt. On 18/09, the last day loaded both ways, jogging volume is identical (5.48 km)
+  and the differences are HR peaks 155/152/154 against 155/151/153 and Apple cadence 159.0
+  against 162.0 — the exact segment boundaries leave the walk→jog transitions out.
 · Apple cadence   = mean stepCount over jogging minutes. It reads ~10 spm below a manual
   count because 1-min buckets straddle jog/walk transitions. Stored + `cadenceOffset` so
   the series is on the same scale as the cadence target.
@@ -45,7 +57,7 @@ Every threshold comes from the athlete's config.json (`ingest.hae` and
 `rules.easyDayHrCap`) — they are one person's calibration, not constants.
 """
 import argparse, base64, glob, json, os, statistics as st, sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from athlete import ROOT, cycle_of, load, require_schema, resolve, save  # noqa: E402
@@ -59,7 +71,8 @@ TOOLRES = "/root/.claude/projects/*/tool-results/mcp-Google_Drive-download_file_
 # 0.50 km (+18%), exactly the metric the 10%-weekly rule watches — hence jogMinCadence.
 # hrTolerance: peaks of 148-152 against a 150 cap were measurement noise, not execution
 # errors; 174 and 179 were.
-DEFAULTS = {"cadenceOffset": 10, "jogPaceMaxMinPerKm": 9.0, "jogMinCadence": 140, "hrTolerance": 5}
+DEFAULTS = {"cadenceOffset": 10, "jogPaceMaxMinPerKm": 9.0, "jogMinCadence": 140, "hrTolerance": 5,
+            "paceAtHr": 150}
 
 
 def P(s):  return datetime.strptime(s, "%Y-%m-%d %H:%M:%S %z")
@@ -128,6 +141,71 @@ def _per_minute(series, field):
     return out
 
 
+def _recorded_blocks(w, steps, hrMax, hae):
+    """Blocks from the watch's own custom-workout segments, when the export has them.
+
+    `activities` carries one entry per segment of the workout as it was loaded on the
+    watch, with its own start/end, distance and HR — no minute bucketing, no guessing.
+    Preferred over the pace heuristic whenever present: on 21/09/2026 a single 35-min
+    continuous block at 8:41/km was split into three and undercounted by 0.74 km,
+    because the minutes that drifted past `jogPaceMaxMinPerKm` dropped out of it. From
+    week 7 on the whole plan is continuous at ~8:30/km, right on that threshold.
+
+    The jog/walk criteria stay the ones documented at the top of this file (pace AND
+    cadence), so the series remains comparable with everything loaded before. On 18 and
+    21/09 the two agree with a wide margin: jogging segments read 8.1-8.7 min/km at
+    159-160 spm, walking ones 10.7-11.6 at 111-137.
+    """
+    acts = [a for a in (w.get("activities") or [])
+            if a.get("boundaryOrigin") == "recordedActivity" and a.get("start") and a.get("end")]
+    if len(acts) < 2:
+        return None
+    blocks = []
+    for a in acts:
+        s, e = P(a["start"]), P(a["end"])
+        m = a.get("metrics") or {}
+        km, mn = (m.get("distance", {}).get("qty") or 0) / 1000, a["duration"] / 60
+        cad = [sum(v) for t, v in steps.items() if s <= t < e]
+        cad = st.mean(cad) if cad else None
+        if not (km > 0 and mn > 0) or mn / km >= hae["jogPaceMaxMinPerKm"]:
+            continue
+        if cad is not None and cad < hae["jogMinCadence"]:
+            continue
+        peak = [max(v) for t, v in hrMax.items() if s <= t < e]
+        blocks.append({"min": round(mn), "km": km, "pace": mn / km, "cad": cad,
+                       "maxHr": max(peak) if peak else None})
+    return blocks or None
+
+
+def pace_at_hr(w, hae):
+    """Median pace (min/km) over steady running minutes at `paceAtHr` ± 5 bpm.
+
+    The aerobic-fitness trend: same heart rate, faster pace = the engine improved. Metres
+    per heartbeat looked like that but rises whenever a run goes out fast (09/12/2026).
+    Speed comes from the GPS route, the one series every export carries: ~1/3 of them
+    (25/09, 14/10, 04/11/2026...) have no per-minute distance. A minute counts only if HR
+    held within 4 bpm of the two before it: while HR is still climbing, a fast minute
+    reads as "150" and inflates the result (09/12: 6:53/km with ramps, null without).
+    The first 10 minutes of running stay out for the same reason: on 09/12, 5 min into
+    the running, HR crossed 150-154 at 6:45/km on its way to ~160. Counted from the
+    first running minute, not the workout start, because runs open with a walk.
+    Fewer than 6 steady minutes → None, not a guess.
+    """
+    target, M = hae["paceAtHr"], timedelta(minutes=1)
+    sp = {t: st.mean(v) for t, v in _per_minute(
+        [{"date": x["timestamp"], "qty": x["speed"]} for x in w.get("route") or []
+         if (x.get("speed") or -1) >= 0], "qty").items()}
+    hr = {t: st.mean(v) for t, v in _per_minute(w.get("heartRateData"), "Avg").items()}
+    pace = {t: 1000 / (s * 60) for t, s in sp.items() if s > 0 and t in hr}
+    pace = {t: p for t, p in pace.items() if p < hae["jogPaceMaxMinPerKm"]}
+    if not pace:
+        return None
+    t0 = min(pace) + 10 * M
+    ok = [p for t, p in pace.items() if t >= t0 and abs(hr[t] - target) <= 5
+          and all(t - k * M in pace and abs(hr[t - k * M] - hr[t]) <= 4 for k in (1, 2))]
+    return r(st.median(ok), 2) if len(ok) >= 6 else None
+
+
 def analyze_run(w, hae):
     """Splits the run into jogging blocks and returns the plan's metrics."""
     dist  = _per_minute(w.get("walkingAndRunningDistance"), "qty")
@@ -162,24 +240,29 @@ def analyze_run(w, hae):
         v = [m["cad"] for m in b if m["cad"]]
         return st.mean(v) if v else None
     blocks = [b for b in blocks if (_block_cad(b) is None or _block_cad(b) >= hae["jogMinCadence"])]
-    jog = [m for b in blocks for m in b]
 
-    cad = [m["cad"] for m in jog if m["cad"]]
-    peaks = [max([m["maxHr"] for m in b if m["maxHr"]], default=None) for b in blocks]
+    B = _recorded_blocks(w, steps, hrMax, hae) or [
+        {"min": len(b), "km": sum(m["km"] for m in b),
+         "pace": st.mean([m["pace"] for m in b]),
+         "cad": _block_cad(b),
+         "maxHr": max([m["maxHr"] for m in b if m["maxHr"]], default=None)} for b in blocks]
+
+    jogKm, jogMin = sum(b["km"] for b in B), sum(b["min"] for b in B)
+    # Cadence weighted by block minutes: the criterion is "mean over jogging minutes",
+    # and blocks are not the same length.
+    cw = [b for b in B if b["cad"]]
+    cad = sum(b["cad"] * b["min"] for b in cw) / sum(b["min"] for b in cw) if cw else None
     return {
-        "jogKm": r(sum(m["km"] for m in jog)),
-        "jogMin": len(jog),
-        "jogPace": r(st.mean([m["pace"] for m in jog]), 2) if jog else None,
-        "cadenceApple": r(st.mean(cad), 1) if cad else None,
-        "cadence": round(st.mean(cad) + hae["cadenceOffset"]) if cad else None,
-        "hasHrSeries": any(p is not None for p in peaks),
-        "blocks": [{
-            "n": i + 1, "min": len(b),
-            "km": r(sum(m["km"] for m in b)),
-            "pace": r(st.mean([m["pace"] for m in b]), 2),
-            "maxHr": peaks[i],
-            "cad": round(st.mean([m["cad"] for m in b if m["cad"]])) if any(m["cad"] for m in b) else None,
-        } for i, b in enumerate(blocks)],
+        "jogKm": r(jogKm),
+        "jogMin": jogMin,
+        "jogPace": r(jogMin / jogKm, 2) if jogKm else None,
+        "cadenceApple": r(cad, 1) if cad else None,
+        "cadence": round(cad + hae["cadenceOffset"]) if cad else None,
+        "hasHrSeries": any(b["maxHr"] is not None for b in B),
+        "paceAtHr": pace_at_hr(w, hae),
+        "blocks": [{"n": i + 1, "min": b["min"], "km": r(b["km"]), "pace": r(b["pace"], 2),
+                    "maxHr": b["maxHr"], "cad": round(b["cad"]) if b["cad"] else None}
+                   for i, b in enumerate(B)],
     }
 
 
@@ -283,6 +366,21 @@ CTX_FIELDS = ["sleep", "deepSleep", "remSleep", "weight", "restingHr", "hrv", "s
 PARTIAL = ["steps", "restingHr", "hrv"]   # incomplete in a mid-morning export
 
 
+def _covered_by_reviewed_run(sessions, w):
+    """True if a reviewed run on the same date already accounts for this run.
+
+    When the watch splits one run into two workouts, /session merges them into one entry
+    whose minutes match neither piece, so the minutes match below misses it and the next
+    sync re-added both halves as pending (12/10/2026). A reviewed run is authoritative for
+    its day. Walks are left out: several real walks a day happen.
+    """
+    # ponytail: a genuine second run on an already-reviewed day is skipped too; record
+    # source workout start times on entries if that ever becomes a real case.
+    return w["type"] == "run" and any(
+        x["date"] == w["date"] and x.get("type") == "run" and not x.get("pendingReport")
+        for x in sessions)
+
+
 def cmd_merge(args):
     a = resolve(args.athlete, args.root)
     require_schema(a)
@@ -316,8 +414,20 @@ def cmd_merge(args):
 
     # ---------------------------------------------------------- sessions
     ses = load(a, "sessions")
+    # paceAtHr is derived from the watch alone, so it is filled in on reviewed runs too:
+    # the athlete never writes it. Matched by date, not minutes, because /session merges
+    # a run the watch split in two (12/10/2026).
+    for w in res["workouts"]:
+        x = next((x for x in ses["sessions"] if x["date"] == w["date"]
+                  and x.get("type") == "run" and x.get("paceAtHr") is None), None)
+        if x is not None and w.get("paceAtHr") is not None:
+            x["paceAtHr"] = w["paceAtHr"]
+            changes.append(f"session {w['date']} paceAtHr → {w['paceAtHr']}")
+    backfilled = any(" paceAtHr → " in c for c in changes)
     new_entries = []
     for w in res["workouts"]:
+        if _covered_by_reviewed_run(ses["sessions"], w):
+            continue
         # An entry that still has pendingReport was written by this script and nobody
         # reviewed it: it can be regenerated without losing anything. That is what lets
         # a parser fix correct already-loaded sessions, without ever overwriting what the
@@ -335,6 +445,7 @@ def cmd_merge(args):
             "type": w["type"], "km": w["km"], "minutes": w["minutes"],
             "avgHr": w["avgHr"], "maxHr": w["maxHr"],
             "cadence": w.get("cadence"),
+            "paceAtHr": w.get("paceAtHr"),
             "surface": None, "rpe": None,
             "tracked": {ti["id"]: {"present": False, **{f["id"]: None for f in ti["fields"]}}
                         for ti in cfg.get("tracked", [])},
@@ -346,8 +457,8 @@ def cmd_merge(args):
     if new_entries:
         ses["sessions"].extend(new_entries)
         ses["sessions"].sort(key=lambda s: s["date"])
-        if not args.dry:
-            save(a, "sessions", ses)
+    if (new_entries or backfilled) and not args.dry:
+        save(a, "sessions", ses)
 
     # ---------------------------------------------------------- alerts
     alerts = []

@@ -71,6 +71,24 @@ Writes `config.calendar.file` (default `athletes/<slug>/calendar.ics`). **UIDs a
 re-importing **updates** events instead of duplicating them. Never change `uidPrefix` of an
 athlete who already subscribed.
 
+## 4b. Load strength workouts from openGym
+
+The athlete exports from openGym (Settings → Data & backup → export everything as JSON) and
+sends the file. Then:
+
+```bash
+python3 tools/opengym/ingest.py --athlete <slug> path/to/opengym-backup-YYYY-MM-DD.json
+```
+
+Writes `athletes/<slug>/strength.json` (one entry per workout, by openGym id; re-running
+with a newer backup adds and refreshes without duplicating). Only `workouts` is read: never commit
+the backup itself (body weight, birth year, settings). openGym doesn't record **which band** was
+used: ask, and write it in the entry's `bands`; test results go in `tests`
+(`[{name, value, unit}]`). `notes`, `bands` and `tests` survive re-runs. The dashboard shows it
+(Strength tab, ✓ on strength days) and flags a load jump over `rules.strengthMaxStepKg`, any
+increase in a deload week, and a session over `rules.strengthOverMinPct` of the planned minutes. Compare the
+loads with the plan's progression rule before suggesting the next session's weights.
+
 ---
 
 ## 5. Verify before calling anything done

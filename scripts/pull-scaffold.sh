@@ -29,7 +29,9 @@ python3 -c "import json,sys; print(json.dumps({'app': json.load(open(sys.argv[1]
   "$here/.claude-plugin/plugin.json" > "$dest/strata.json"
 
 # Guard: the scaffold must not know any athlete.
-if grep -rIl -i "san felipe\|montevideo\|ezequiel\|840v1\|tibia\|shins\|onsetKm\|1A_8lTx" "$dest" || grep -rIlw -i "eze" "$dest"; then
+# "tibias?" as a whole word: "tibial anterior" is a stock exercise name, not an athlete's issue.
+if grep -rIl -i "san felipe\|montevideo\|ezequiel\|840v1\|shins\|onsetKm\|1A_8lTx" "$dest" \
+    || grep -rIlE -i "\btibias?\b" "$dest" || grep -rIlw -i "eze" "$dest"; then
   echo "ERROR: athlete-specific content leaked into the scaffold (files above)" >&2
   exit 1
 fi

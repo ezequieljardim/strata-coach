@@ -1,30 +1,29 @@
 import { useEffect, useState } from "react";
 
-/** "system" follows the OS; "light"/"dark" are an explicit choice, remembered per browser. */
+/** Light unless the viewer picks otherwise; "system" follows the OS. Remembered per browser. */
 export type ThemeMode = "system" | "light" | "dark";
 
 const KEY = "theme";
-const media = window.matchMedia("(prefers-color-scheme: light)");
+const media = window.matchMedia("(prefers-color-scheme: dark)");
 
 function stored(): ThemeMode {
   try {
     const v = localStorage.getItem(KEY);
-    return v === "light" || v === "dark" ? v : "system";
+    return v === "system" || v === "dark" ? v : "light";
   } catch {
-    return "system";
+    return "light";
   }
 }
 
 function resolve(mode: ThemeMode): "light" | "dark" {
-  return mode === "system" ? (media.matches ? "light" : "dark") : mode;
+  return mode === "system" ? (media.matches ? "dark" : "light") : mode;
 }
 
 /** Applies the mode to <html>. index.html runs the same logic inline before first paint. */
 function apply(mode: ThemeMode) {
   const root = document.documentElement;
-  if (mode === "system") root.removeAttribute("data-theme");
-  else root.setAttribute("data-theme", mode);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", css("--bg"));
+  root.setAttribute("data-theme", mode);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", css("--meta-bg"));
 }
 
 /** A token's current value, for places CSS can't reach (chart SVG attributes). */
@@ -41,7 +40,7 @@ export function useTheme() {
     apply(mode);
     setResolved(resolve(mode));
     try {
-      if (mode === "system") localStorage.removeItem(KEY);
+      if (mode === "light") localStorage.removeItem(KEY);
       else localStorage.setItem(KEY, mode);
     } catch {
       /* private mode: the choice just isn't remembered */

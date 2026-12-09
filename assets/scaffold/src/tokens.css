@@ -1,0 +1,120 @@
+/* Every colour, face and step of the dashboard. Sport: cool concrete paper, blue-black ink,
+   one volt fill. Light is the default look; dark applies when the viewer picks it, or picks
+   "system" on a dark system. theme.ts always sets data-theme; charts read these same tokens at render (src/theme.ts → css()). */
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px;
+  --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem;
+  --text-2xl: 1.728rem; --text-3xl: 2.074rem; --text-4xl: 2.488rem; --text-5xl: 3.583rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 120ms; --dur-short: 220ms;
+  --z-sticky: 200; --z-nav: 300; --z-modal: 400;
+  --radius: 4px; --rule-hair: 1px; --rule-bar: 2px;
+
+  --font-display: "Saira Condensed", "Arial Narrow", sans-serif;
+  --font-body: "Albert Sans", ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --display-weight: 800; --tracking-display: -0.01em;
+
+  /* light (default) */
+  color-scheme: light;
+  --meta-bg: #f6f9fc;
+  --bg: oklch(98% 0.005 250); --card: oklch(98.5% 0.004 250); --sunken: oklch(95% 0.006 250);
+  --head: oklch(95% 0.006 250); --head-hover: oklch(91.5% 0.007 250); --cell-hover: oklch(95% 0.006 250);
+  --line: oklch(86% 0.008 250); --line-strong: oklch(36% 0.06 255);
+  --ink: oklch(16% 0.08 260); --soft-ink: oklch(30% 0.05 258); --muted: oklch(48% 0.02 250); --faint: oklch(60% 0.015 250);
+  --blue: oklch(46% 0.15 258);
+  --orange: oklch(64% 0.16 55); --orange-ink: oklch(48% 0.13 50);
+  --green: oklch(56% 0.13 150); --green-ink: oklch(42% 0.11 150);
+  --red: oklch(56% 0.19 27); --red-ink: oklch(46% 0.17 27); --chart-red: oklch(56% 0.19 27);
+  --chart-grey: oklch(85% 0.012 250); --axis: oklch(48% 0.02 250); --axis-line: oklch(78% 0.008 250);
+  --volt: oklch(88% 0.2 120); --on-volt: oklch(16% 0.08 260);
+  --focus: oklch(58% 0.145 125); --on-accent: oklch(98% 0.005 250);
+  --band: oklch(92% 0.025 258);
+  --block-bg: oklch(16% 0.08 260); --block-ink: oklch(98% 0.005 250); --block-muted: oklch(78% 0.03 255);
+  --current-row: oklch(95% 0.006 250); --done-bg: oklch(95.5% 0.03 150);
+  --backdrop: oklch(16% 0.08 260 / 0.45);
+  --map-tiles: none;
+}
+
+/* dark: written twice, for an explicit choice and for "system" on a dark system */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --meta-bg: #070f1f;
+  --bg: oklch(17% 0.035 262);
+  --card: oklch(20% 0.04 262);
+  --sunken: oklch(21% 0.04 262);
+  --head: oklch(21% 0.04 262);
+  --head-hover: oklch(24% 0.045 262);
+  --cell-hover: oklch(23% 0.045 262);
+  --line: oklch(30% 0.035 260);
+  --line-strong: oklch(72% 0.04 255);
+  --ink: oklch(96% 0.006 250);
+  --soft-ink: oklch(86% 0.01 250);
+  --muted: oklch(72% 0.02 250);
+  --faint: oklch(58% 0.02 250);
+  --blue: oklch(74% 0.11 250);
+  --orange: oklch(76% 0.14 60);
+  --orange-ink: oklch(82% 0.12 60);
+  --green: oklch(74% 0.14 150);
+  --green-ink: oklch(82% 0.12 150);
+  --red: oklch(68% 0.17 25);
+  --red-ink: oklch(78% 0.13 25);
+  --chart-red: oklch(68% 0.17 25);
+  --chart-grey: oklch(40% 0.03 258);
+  --axis: oklch(68% 0.02 250);
+  --axis-line: oklch(34% 0.03 258);
+  --volt: oklch(88% 0.2 120);
+  --on-volt: oklch(16% 0.08 260);
+  --focus: oklch(88% 0.2 120);
+  --on-accent: oklch(17% 0.035 262);
+  --band: oklch(27% 0.05 258);
+  --block-bg: oklch(25% 0.055 262);
+  --block-ink: oklch(97% 0.006 250);
+  --block-muted: oklch(76% 0.03 255);
+  --current-row: oklch(22% 0.045 262);
+  --done-bg: oklch(23% 0.04 170);
+  --backdrop: oklch(8% 0.03 262 / 0.78);
+  --map-tiles: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --meta-bg: #070f1f;
+    --bg: oklch(17% 0.035 262);
+    --card: oklch(20% 0.04 262);
+    --sunken: oklch(21% 0.04 262);
+    --head: oklch(21% 0.04 262);
+    --head-hover: oklch(24% 0.045 262);
+    --cell-hover: oklch(23% 0.045 262);
+    --line: oklch(30% 0.035 260);
+    --line-strong: oklch(72% 0.04 255);
+    --ink: oklch(96% 0.006 250);
+    --soft-ink: oklch(86% 0.01 250);
+    --muted: oklch(72% 0.02 250);
+    --faint: oklch(58% 0.02 250);
+    --blue: oklch(74% 0.11 250);
+    --orange: oklch(76% 0.14 60);
+    --orange-ink: oklch(82% 0.12 60);
+    --green: oklch(74% 0.14 150);
+    --green-ink: oklch(82% 0.12 150);
+    --red: oklch(68% 0.17 25);
+    --red-ink: oklch(78% 0.13 25);
+    --chart-red: oklch(68% 0.17 25);
+    --chart-grey: oklch(40% 0.03 258);
+    --axis: oklch(68% 0.02 250);
+    --axis-line: oklch(34% 0.03 258);
+    --volt: oklch(88% 0.2 120);
+    --on-volt: oklch(16% 0.08 260);
+    --focus: oklch(88% 0.2 120);
+    --on-accent: oklch(17% 0.035 262);
+    --band: oklch(27% 0.05 258);
+    --block-bg: oklch(25% 0.055 262);
+    --block-ink: oklch(97% 0.006 250);
+    --block-muted: oklch(76% 0.03 255);
+    --current-row: oklch(22% 0.045 262);
+    --done-bg: oklch(23% 0.04 170);
+    --backdrop: oklch(8% 0.03 262 / 0.78);
+    --map-tiles: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55);
+  }
+}
