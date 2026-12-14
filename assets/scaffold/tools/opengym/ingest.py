@@ -31,6 +31,10 @@ CATALOG = {
     "10294": "Caminata en talones", "1377": "Elongación de gemelo", "2290": "Sentadilla búlgara",
     "1757": "Peso muerto rumano a una pierna", "9409": "Elevación de sóleo",
     "0715": "Plancha lateral", "3714": "Equilibrio en una pierna",
+    "5205": "Press de hombros con aro", "1965": "Elongación de fascia plantar",
+    "2104": "Elongación de sóleo / Aquiles", "4462": "Pelota en la planta",
+    "4687": "Curl de bíceps con aro", "6744": "Caminata lateral con mini banda",
+    "3712": "Elevación de talón con inversión (tibial posterior)",
 }
 
 
@@ -75,6 +79,7 @@ def main():
     tz = ZoneInfo(load(a, "config").get("locale", {}).get("tz", "UTC"))
     with open(args.backup) as f:
         b = json.load(f)
+    b = b.get("state", b)  # a self-hosted server's GET /api/token/data wraps the same state
     if "workouts" not in b:
         sys.exit(f"{args.backup}: no `workouts`, is this an openGym backup?")
     custom = {c["id"]: c["n"] for c in b.get("customEx", [])}

@@ -187,6 +187,20 @@ fi
 python3 tools/hae/hae.py extract --athlete "$ATHLETE" --quiet
 python3 tools/hae/hae.py merge --athlete "$ATHLETE" $DRY
 
+# Strength workouts, only for an athlete with their own openGym server: ~/.opengym/<slug>/url
+# and token (runbook 4b). The token only reads workouts, the response stays outside the repo, and
+# the header goes through a file descriptor so the token never shows up in `ps`. A server that
+# doesn't answer is a warning: the phone keeps the workouts and the next run picks them up.
+OG="$HOME/.opengym/$ATHLETE"
+if [ -z "$DRY" ] && [ -f "$OG/url" ] && [ -f "$OG/token" ]; then
+    if curl -fsS -m 20 -H @<(printf 'Authorization: Bearer %s' "$(tr -d '[:space:]' < "$OG/token")") \
+            "$(tr -d '[:space:]' < "$OG/url")/api/token/data" -o "$OG/data.json"; then
+        python3 tools/opengym/ingest.py --athlete "$ATHLETE" "$OG/data.json"
+    else
+        log "WARNING: openGym server didn't answer, strength.json not updated"
+    fi
+fi
+
 [ -n "$DRY" ] && { log "dry run, not committing"; exit 0; }
 
 # ══════════════════════════════════════════════════════ 5. verify before publishing

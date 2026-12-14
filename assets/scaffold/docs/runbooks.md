@@ -73,8 +73,17 @@ athlete who already subscribed.
 
 ## 4b. Load strength workouts from openGym
 
-The athlete exports from openGym (Settings → Data & backup → export everything as JSON) and
-sends the file. Then:
+**With a self-hosted openGym server** (the phone paired to it), `sync-local.sh` does this on its
+own: it reads `~/.opengym/<slug>/url` and `~/.opengym/<slug>/token`, fetches
+`GET /api/token/data` and runs the ingest below. The token is a scoped one (Settings →
+Integrations → API tokens, **Workouts: See**, everything else Off) and lives only on the Mac.
+Saving it without it passing through the chat: copy it, then
+`mkdir -p ~/.opengym/<slug> && pbpaste > ~/.opengym/<slug>/token && chmod 600 ~/.opengym/<slug>/token`.
+Server unreachable → a warning, not a failure. Server setup: openGym's `docs/SELF_HOSTING_MAC.md`
+(Docker + Tailscale Serve for `https`; bind `WEB_PORT=127.0.0.1:8080` so it isn't open on the LAN).
+
+Without a server, the athlete exports from openGym (Settings → Data & backup → export everything
+as JSON) and sends the file. Then:
 
 ```bash
 python3 tools/opengym/ingest.py --athlete <slug> path/to/opengym-backup-YYYY-MM-DD.json
