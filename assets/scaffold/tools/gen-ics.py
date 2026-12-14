@@ -94,12 +94,13 @@ def main():
                 extra = [x for x in day['workouts'] if x['sport'] == 'strength']
                 if not runs:
                     # Strength-only day: its own event. UID by date, NOT by the counter n, so the
-                    # run numbering doesn't shift and duplicate the calendar.
-                    for x in extra:
+                    # run numbering doesn't shift and duplicate the calendar. Only the 2nd+
+                    # session of a day gets a suffix: existing events keep their UID.
+                    for i, x in enumerate(extra, 1):
                         nf += 1
                         body = ('%s\n\n%s\n\n%s\n\n%s'
                                 % (x['desc'], T["duration"] % x['min'], x['detail'].strip(), foot))
-                        out += vevent('%s-fza-%s' % (prefix, d2(day['date'])), day['date'],
+                        out += vevent('%s-fza-%s%s' % (prefix, d2(day['date']), '-%d' % i if i > 1 else ''), day['date'],
                                       '💪 %s · %s' % (week_short(T, w['n']), x['name']), body)
                     continue
                 r = runs[0]
@@ -129,6 +130,8 @@ def main():
                 body += '\n\n' + foot
                 out += vevent('%s-%03d-%s' % (prefix, n, f), f, summary, body)
     out.append('END:VCALENDAR')
+    uids = [l for l in out if l.startswith('UID:')]
+    assert len(uids) == len(set(uids)), 'duplicate UIDs: calendar apps would drop events'
     os.makedirs(os.path.dirname(out_file), exist_ok=True)
     open(out_file, 'w', newline='').write('\r\n'.join(out) + '\r\n')
     print('%d events (%d runs + %d strength) -> %s' % (total + nf, total, nf, os.path.relpath(out_file, a.root)))
